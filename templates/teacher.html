@@ -1,0 +1,135 @@
+﻿{% extends "base.html" %}
+{% block title %}教师工作台{% endblock %}
+{% block topbar_title %}教师教学与成绩工作台{% endblock %}
+{% block content %}
+<section class="stats-grid">
+    <article class="stat-card"><span>课程数</span><strong>{{ my_courses|length }}</strong><p>当前授课与归档课程</p></article>
+    <article class="stat-card"><span>当前名单</span><strong>{{ managed_students|length }}</strong><p>随当前管理对象动态切换</p></article>
+    <article class="stat-card"><span>公告</span><strong>{{ announcements|length }}</strong><p>可见通知同步展示</p></article>
+</section>
+
+<nav class="section-nav">
+    <a href="#announcements">公告</a>
+    <a href="#courses">课程</a>
+    <a href="#grading">成绩</a>
+</nav>
+
+<section id="announcements" class="card section-card">
+    <div class="card-header"><p class="eyebrow">公告</p><h2>通知协同</h2></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>ID</th><th>时间</th><th>来源</th><th>内容</th><th>操作</th></tr></thead>
+            <tbody>
+            {% for row in announcements %}
+            <tr>
+                <td>{{ row[0] }}</td><td>{{ row[4] }}</td><td>{{ row[3] }}</td>
+                <td><strong>{{ row[1] }}</strong><p class="cell-copy">{{ row[2] }}</p></td>
+                <td>
+                    <form method="post" action="{{ url_for('teacher_hide_announcement') }}" data-ajax-form="true">
+                        <input type="hidden" name="announcement_id" value="{{ row[0] }}">
+                        <button class="btn btn-danger" type="submit">隐藏</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="empty">暂无公告</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <form method="post" action="{{ url_for('teacher_publish_announcement') }}" class="form-grid" data-ajax-form="true">
+        <label><span>标题</span><input type="text" name="title"></label>
+        <label><span>正文</span><textarea name="content" rows="4"></textarea></label>
+        <button class="btn btn-primary" type="submit">发布公告</button>
+    </form>
+</section>
+
+<section id="courses" class="card section-card">
+    <div class="card-header"><p class="eyebrow">课程</p><h2>授课列表</h2></div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr><th>ID</th><th>课程</th><th>星期</th><th>节次</th><th>人数</th><th>状态</th><th>操作</th></tr>
+            </thead>
+            <tbody>
+            {% for row in my_courses %}
+            <tr>
+                <td>{{ row[0] }}</td><td>{{ row[1] }}</td><td>{{ day_labels[row[2]] }}</td><td>{{ row[3] }}</td>
+                <td>{{ row[7] }} / {{ row[5] }}</td>
+                <td>{{ row[4] }}</td>
+                <td>
+                    <a class="btn btn-secondary" href="{{ url_for('teacher_dashboard', manage_ref='C_' ~ row[0]) }}#grading">管理名单</a>
+                </td>
+            </tr>
+            {% endfor %}
+            {% for row in active_makeups %}
+            <tr>
+                <td>M_{{ row[0] }}</td><td>{{ row[1] }}（补考）</td><td>-</td><td>{{ row[3] }}</td><td>-</td><td>grading</td>
+                <td>
+                    <a class="btn btn-warning" href="{{ url_for('teacher_dashboard', manage_ref='M_' ~ row[0]) }}#grading">补考打分</a>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section id="grading" class="card section-card">
+    <div class="card-header"><p class="eyebrow">成绩</p><h2>CSV 成绩流与名单管理</h2></div>
+    <form method="get" action="{{ url_for('teacher_dashboard') }}" class="toolbar" data-ajax-form="true">
+        <label class="grow">
+            <span>管理对象</span>
+            <input type="text" name="manage_ref" value="{{ manage_ref }}" list="manage-options" data-resolve-list-value="true" placeholder="输入课程名或补考编号">
+        </label>
+        <button class="btn btn-secondary" type="submit">切换</button>
+    </form>
+    <datalist id="manage-options">
+        {% for row in my_courses %}
+        <option value="{{ row[1] }} - 正常课程" data-submit="C_{{ row[0] }}" data-search="C_{{ row[0] }} {{ row[1] }}">C_{{ row[0] }}</option>
+        {% endfor %}
+        {% for row in active_makeups %}
+        <option value="{{ row[1] }} - 补考" data-submit="M_{{ row[0] }}" data-search="M_{{ row[0] }} {{ row[1] }}">M_{{ row[0] }}</option>
+        {% endfor %}
+    </datalist>
+
+    <div class="two-panel">
+        <div class="card subcard">
+            <h3>名单预览</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>学号</th><th>姓名</th><th>学院</th><th>成绩</th></tr></thead>
+                    <tbody>
+                    {% for row in managed_students %}
+                    <tr>
+                        <td>{{ row[0] }}</td><td>{{ row[1] }}</td><td>{{ row[2] }}</td>
+                        <td><input type="text" form="score-form" name="score_{{ row[0] }}" value="{{ '' if row[3] is none else row[3] }}" placeholder="0-100"></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="empty">暂无名单</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card subcard">
+            <h3>成绩导入</h3>
+            <p class="cell-copy">下载 Excel 名单，填写“成绩”列后上传，系统按学号自动回写成绩。</p>
+            <a class="btn btn-secondary" href="{{ url_for('teacher_export_roster', course_id=manage_ref.split('_', 1)[1], format='xlsx') if manage_ref.startswith('C_') else '#' }}">下载名单 Excel</a>
+            <form method="post" action="{{ url_for('teacher_import_roster_scores') }}" enctype="multipart/form-data" data-ajax-form="true" class="form-grid">
+                <input type="hidden" name="course_ref" value="{{ manage_ref }}">
+                <label><span>上传成绩文件</span><input type="file" name="csv_file" accept=".xlsx,.csv"></label>
+                <button class="btn btn-primary" type="submit">导入成绩</button>
+            </form>
+        </div>
+    </div>
+
+    <form id="score-form" method="post" action="{{ url_for('teacher_save_scores') }}" data-ajax-form="true">
+        <input type="hidden" name="manage_ref" value="{{ manage_ref }}">
+        <div class="button-row">
+            <button class="btn btn-primary" type="submit">保存成绩</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

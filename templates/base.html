@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}&#x534E;&#x5357;&#x7406;&#x5DE5;&#x5927;&#x5B66;&#x5B66;&#x7C4D;&#x4FE1;&#x606F;&#x7BA1;&#x7406;&#x7CFB;&#x7EDF;{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='web.css') }}">
+</head>
+<body>
+    <div class="page-shell">
+        {% if session.get('role') %}
+        <header class="topbar">
+            <div class="topbar-copy">
+                <p class="eyebrow">SOUTH CHINA UNIVERSITY OF TECHNOLOGY</p>
+                <h1 class="topbar-title">{% block topbar_title %}&#x5B66;&#x7C4D;&#x4FE1;&#x606F;&#x7BA1;&#x7406;&#x7CFB;&#x7EDF;{% endblock %}</h1>
+                <p class="topbar-subtitle">Web &#x4E0E;&#x684C;&#x9762;&#x7AEF;&#x5171;&#x7528;&#x540C;&#x4E00;&#x4E1A;&#x52A1;&#x5C42;&#xFF0C;&#x652F;&#x6301;&#x6559;&#x52A1;&#x6392;&#x8BFE;&#x3001;&#x6559;&#x5E08;&#x6210;&#x7EE9;&#x5F55;&#x5165;&#x3001;&#x5B66;&#x751F;&#x9009;&#x8BFE;&#x3002;</p>
+            </div>
+            <div class="topbar-actions">
+                <span class="badge role-badge">{{ role_labels.get(session.get('role')) }}</span>
+                <span class="badge user-badge">ID {{ session.get('specific_id') }}</span>
+                <button class="btn btn-secondary" type="button" data-refresh-page>&#x5237;&#x65B0;</button>
+                <form method="post" action="{{ url_for('logout') }}" data-ajax-form="true">
+                    <button class="btn btn-ghost" type="submit">&#x9000;&#x51FA;&#x767B;&#x5F55;</button>
+                </form>
+            </div>
+        </header>
+        {% endif %}
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <section class="flash-stack">
+                {% for category, message in messages %}
+                <div class="flash flash-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </section>
+            {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </div>
+
+    <div id="app-toast" class="app-toast" aria-live="polite" aria-hidden="true">
+        <div class="app-toast-card">
+            <div class="app-toast-head">
+                <strong id="app-toast-title">&#x7CFB;&#x7EDF;&#x63D0;&#x793A;</strong>
+                <button type="button" class="app-toast-close" id="app-toast-close">&#x5173;&#x95ED;</button>
+            </div>
+            <p id="app-toast-message"></p>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+        const toast = document.getElementById("app-toast");
+        const toastTitle = document.getElementById("app-toast-title");
+        const toastMessage = document.getElementById("app-toast-message");
+        const toastClose = document.getElementById("app-toast-close");
+        let toastTimer = null;
+
+        function showToast(type, message) {
+            if (!toast || !toastTitle || !toastMessage) return;
+            toast.dataset.state = type || "info";
+            toastTitle.textContent = type === "success" ? "\u64CD\u4F5C\u6210\u529F" : type === "error" ? "\u64CD\u4F5C\u5931\u8D25" : "\u7CFB\u7EDF\u63D0\u793A";
+            toastMessage.textContent = message || "";
+            toast.setAttribute("aria-hidden", "false");
+            toast.classList.add("is-visible");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(hideToast, 3000);
+        }
+
+        function hideToast() {
+            if (!toast) return;
+            toast.classList.remove("is-visible");
+            toast.setAttribute("aria-hidden", "true");
+        }
+
+        if (toastClose) toastClose.addEventListener("click", hideToast);
+
+        function wait() {
+            return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        }
+
+        const fuzzySources = new Map();
+
+        function getFuzzySource(datalist) {
+            if (!datalist || !datalist.id) return [];
+            if (!fuzzySources.has(datalist.id)) {
+                fuzzySources.set(datalist.id, Array.from(datalist.options || []).map((option) => ({
+                    value: option.value || "",
+                    label: option.textContent || option.label || option.value || "",
+                    search: option.dataset.search || "",
+                    submit: option.dataset.submit || option.value || "",
+                })));
+            }
+            return fuzzySources.get(datalist.id);
+        }
+
+        function filterFuzzyList(input) {
+            const listId = input.getAttribute("list");
+            if (!listId) return;
+            const datalist = document.getElementById(listId);
+            if (!datalist) return;
+            const source = getFuzzySource(datalist);
+            const query = (input.value || "").trim().toLowerCase();
+            const matches = !query
+                ? source
+                : source.filter((item) => `${item.value} ${item.label}`.toLowerCase().includes(query));
+            datalist.innerHTML = "";
+            for (const item of matches.slice(0, 50)) {
+                const option = document.createElement("option");
+                option.value = item.value;
+                option.textContent = item.label;
+                option.dataset.search = item.search;
+                option.dataset.submit = item.submit;
+                datalist.appendChild(option);
+            }
+        }
+
+        function findFuzzyMatch(input) {
+            if (!input) return null;
+            const listId = input.getAttribute("list");
+            if (!listId) return null;
+            const datalist = document.getElementById(listId);
+            if (!datalist) return null;
+            const source = getFuzzySource(datalist);
+            const query = (input.value || "").trim().toLowerCase();
+            if (!query) return null;
+            return source.find((item) => item.value.toLowerCase() === query)
+                || source.find((item) => item.label.toLowerCase() === query)
+                || source.find((item) => item.submit.toLowerCase() === query)
+                || source.find((item) => `${item.value} ${item.label} ${item.search} ${item.submit}`.toLowerCase().includes(query))
+                || null;
+        }
+
+        function resolveFuzzyListValue(input) {
+            if (!input || input.dataset.resolveListValue !== "true") return;
+            const matched = findFuzzyMatch(input);
+            if (matched) input.value = matched.submit || matched.value;
+        }
+
+        function bindFuzzyInputs(root) {
+            fuzzySources.clear();
+            (root || document).querySelectorAll("input[list]").forEach((input) => {
+                filterFuzzyList(input);
+                if (input.dataset.fuzzyBound === "true") return;
+                input.dataset.fuzzyBound = "true";
+                input.addEventListener("input", () => filterFuzzyList(input));
+                input.addEventListener("focus", () => filterFuzzyList(input));
+                input.addEventListener("change", () => resolveFuzzyListValue(input));
+                input.addEventListener("blur", () => resolveFuzzyListValue(input));
+            });
+        }
+
+        function scrollToHash(hash, behavior = "auto") {
+            if (!hash || !hash.startsWith("#")) return;
+            const target = document.querySelector(hash);
+            if (target) target.scrollIntoView({ behavior, block: "start" });
+        }
+
+        function isInternalHashLink(anchor) {
+            if (!(anchor instanceof HTMLAnchorElement)) return false;
+            const rawHref = anchor.getAttribute("href") || "";
+            if (!rawHref.startsWith("#")) return false;
+            const nextUrl = new URL(anchor.href, window.location.href);
+            return nextUrl.pathname === window.location.pathname && nextUrl.search === window.location.search;
+        }
+
+        async function renderPageInPlace(url, pushState = true, allowAuthPage = true) {
+            const response = await fetch(url, {
+                headers: { "X-Requested-With": "XMLHttpRequest" },
+                credentials: "same-origin",
+            });
+            const html = await response.text();
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(html, "text/html");
+            const nextShell = doc.querySelector(".page-shell");
+            const currentShell = document.querySelector(".page-shell");
+            if (!nextShell || !currentShell) {
+                window.location.assign(url);
+                return;
+            }
+            const nextHasTopbar = !!doc.querySelector(".topbar");
+            const currentHasTopbar = !!currentShell.querySelector(".topbar");
+            if (!allowAuthPage && currentHasTopbar && !nextHasTopbar) {
+                showToast("error", "\u5DF2\u5207\u8BA4\u8BC1\u72B6\u6001\u7B49\u5F85\u6B63\u5E38\u6570\u636E\uFF0C\u672A\u7B49\u5230\u767B\u5F55\u9875\u3002");
+                return;
+            }
+            currentShell.replaceWith(nextShell);
+            document.title = doc.title || document.title;
+            if (pushState) window.history.pushState({}, "", url);
+            else window.history.replaceState({}, "", url);
+            await wait();
+            await wait();
+            bindFuzzyInputs(document);
+            scrollToHash(new URL(url, window.location.href).hash, "auto");
+        }
+
+        async function navigateInPlace(url) {
+            await renderPageInPlace(url, true, true);
+        }
+
+        async function refreshCurrentPage() {
+            await renderPageInPlace(window.location.href, false, false);
+        }
+
+        async function submitAjaxForm(form, submitter) {
+            const formData = new FormData(form);
+            if (submitter && submitter.name) formData.append(submitter.name, submitter.value);
+            const method = ((submitter && submitter.formMethod) || form.method || "POST").toUpperCase();
+            const actionUrl = submitter && submitter.hasAttribute("formaction")
+                ? submitter.getAttribute("formaction")
+                : form.getAttribute("action");
+            const resolved = new URL(actionUrl || window.location.href, window.location.href).toString();
+            if (method === "GET") {
+                const params = new URLSearchParams(formData);
+                await navigateInPlace(`${resolved}?${params.toString()}`);
+                return;
+            }
+            const response = await fetch(resolved, {
+                method,
+                headers: { "X-Requested-With": "XMLHttpRequest" },
+                body: formData
+            });
+            const data = await response.json();
+            showToast(data.success ? "success" : "error", data.message);
+            if (data.success && data.redirect_url) await navigateInPlace(data.redirect_url);
+        }
+
+        document.addEventListener("submit", (event) => {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement)) return;
+            if (form.dataset.ajaxForm !== "true") return;
+            form.querySelectorAll("input[list][data-resolve-list-value='true']").forEach((input) => resolveFuzzyListValue(input));
+            event.preventDefault();
+            submitAjaxForm(form, event.submitter || null).catch(() => showToast("error", "\u8BF7\u6C42\u6267\u884C\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u6216\u670D\u52A1\u72B6\u6001\u3002"));
+        });
+
+        document.addEventListener("click", (event) => {
+            const hashLink = event.target.closest("a[href]");
+            if (isInternalHashLink(hashLink)) {
+                event.preventDefault();
+                const nextUrl = new URL(hashLink.href, window.location.href);
+                window.history.pushState({}, "", nextUrl.toString());
+                scrollToHash(nextUrl.hash, "smooth");
+                return;
+            }
+            const refreshButton = event.target.closest("[data-refresh-page]");
+            if (refreshButton) {
+                event.preventDefault();
+                refreshCurrentPage().catch(() => showToast("error", "\u5237\u65B0\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002"));
+                return;
+            }
+            const button = event.target.closest("[data-fill-course]");
+            if (!button) return;
+            const target = document.getElementById("makeup-course-id");
+            if (target) {
+                target.value = button.dataset.fillCourse || "";
+                target.focus();
+            }
+        });
+
+        bindFuzzyInputs(document);
+        scrollToHash(window.location.hash, "auto");
+        window.addEventListener("popstate", () => renderPageInPlace(window.location.href, false, true).catch(() => window.location.reload()));
+    })();
+    </script>
+</body>
+</html>

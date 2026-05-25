@@ -1,0 +1,166 @@
+﻿{% extends "base.html" %}
+{% block title %}学生工作台{% endblock %}
+{% block topbar_title %}学生学业与选课服务中心{% endblock %}
+{% block content %}
+<section class="stats-grid">
+    <article class="stat-card"><span>可见公告</span><strong>{{ announcements|length }}</strong><p>教务与教师消息同步展示</p></article>
+    <article class="stat-card"><span>已排课</span><strong>{{ schedule_rows|length }}</strong><p>包含调课与补考信息</p></article>
+    <article class="stat-card"><span>总平均分</span><strong>{{ "%.2f"|format(transcript_stats.total_avg) }}</strong><p>与成绩单导出一致</p></article>
+</section>
+
+<nav class="section-nav">
+    <a href="#announcements">公告</a>
+    <a href="#schedule">课表</a>
+    <a href="#courses">选修</a>
+    <a href="#transcript">成绩单</a>
+</nav>
+
+<section id="announcements" class="card section-card">
+    <div class="card-header"><p class="eyebrow">公告</p><h2>通知中心</h2></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>ID</th><th>时间</th><th>来源</th><th>内容</th><th>操作</th></tr></thead>
+            <tbody>
+            {% for row in announcements %}
+            <tr>
+                <td>{{ row[0] }}</td>
+                <td>{{ row[4] }}</td>
+                <td>{{ row[3] }}</td>
+                <td><strong>{{ row[1] }}</strong><p class="cell-copy">{{ row[2] }}</p></td>
+                <td>
+                    <form method="post" action="{{ url_for('hide_student_announcement') }}" data-ajax-form="true">
+                        <input type="hidden" name="announcement_id" value="{{ row[0] }}">
+                        <button class="btn btn-danger" type="submit">隐藏</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="empty">暂无公告</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section id="schedule" class="card section-card">
+    <div class="card-header"><p class="eyebrow">课表</p><h2>我的周课表</h2></div>
+    <div class="table-wrap">
+        <table class="schedule-table">
+            <thead>
+            <tr>
+                <th>节次</th>
+                {% for day in range(1, 6) %}
+                <th>{{ day_labels[day] }}</th>
+                {% endfor %}
+            </tr>
+            </thead>
+            <tbody>
+            {% set schedule_map = {} %}
+            {% for row in schedule_rows %}
+                {% set _ = schedule_map.setdefault(row[4], {}) %}
+            {% endfor %}
+            {% for row in schedule_rows %}
+                {% set _ = schedule_map[row[4]].update({row[3]: row}) %}
+            {% endfor %}
+            {% for slot in time_slot_options[:5] %}
+            <tr>
+                <th>{{ slot }}</th>
+                {% for day in range(1, 6) %}
+                <td>
+                    {% set course = schedule_map.get(slot, {}).get(day) %}
+                    {% if course %}
+                    <div class="schedule-cell">
+                        <strong>{{ course[1] }}</strong>
+                        <span>{{ course[2] }}</span>
+                        <span class="badge cell-badge">{{ course[7] }}</span>
+                        {% if course[5] %}
+                        <p class="warn-text">调课至 {{ course[5] }} {{ course[6] }}</p>
+                        {% endif %}
+                        {% if course[7] == "选修" and not course[8] %}
+                        <form method="post" action="{{ url_for('student_course_action') }}" data-ajax-form="true">
+                            <input type="hidden" name="course_id" value="{{ course[0] }}">
+                            <input type="hidden" name="action" value="drop">
+                            <button class="btn btn-danger btn-small" type="submit">退选</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section id="courses" class="card section-card">
+    <div class="card-header"><p class="eyebrow">选修</p><h2>开放课程</h2></div>
+    <form method="get" action="{{ url_for('student_dashboard') }}" class="toolbar" data-ajax-form="true">
+        <input type="text" name="course_kw" value="{{ course_kw }}" placeholder="按课程名搜索" list="course-search-options">
+        <button class="btn btn-secondary" type="submit">搜索</button>
+    </form>
+    <datalist id="course-search-options">
+        {% for row in available_courses %}
+        <option value="{{ row[1] }}">{{ row[1] }} - {{ row[2] }}</option>
+        {% endfor %}
+    </datalist>
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr><th>ID</th><th>课程</th><th>教师</th><th>星期</th><th>节次</th><th>类型</th><th>容量</th><th>操作</th></tr>
+            </thead>
+            <tbody>
+            {% for row in available_courses %}
+            <tr>
+                <td>{{ row[0] }}</td>
+                <td>{{ row[1] }}</td>
+                <td>{{ row[2] }}</td>
+                <td>{{ day_labels[row[3]] }}</td>
+                <td>{{ row[4] }}</td>
+                <td>{{ row[5] }}</td>
+                <td>{{ row[7] }} / {{ row[6] }}</td>
+                <td>
+                    <form method="post" action="{{ url_for('student_course_action') }}" data-ajax-form="true">
+                        <input type="hidden" name="course_id" value="{{ row[0] }}">
+                        <input type="hidden" name="action" value="enroll">
+                        <button class="btn btn-secondary" type="submit" {% if row[10] %}disabled{% endif %}>{{ "冲突" if row[10] else "报名" }}</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="empty">暂无可选课程</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section id="transcript" class="card section-card">
+    <div class="card-header split-header">
+        <div><p class="eyebrow">成绩单</p><h2>学业概览</h2></div>
+        <a class="btn btn-primary" href="{{ url_for('export_student_transcript') }}">导出 Excel</a>
+    </div>
+    <div class="stats-inline">
+        <span>必修课加权平均分：{{ "%.2f"|format(transcript_stats.compulsory_avg) }}</span>
+        <span>选修课平均分：{{ "%.2f"|format(transcript_stats.elective_avg) }}</span>
+        <span>总平均分：{{ "%.2f"|format(transcript_stats.total_avg) }}</span>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>ID</th><th>课程</th><th>教师</th><th>性质</th><th>学分</th><th>成绩</th></tr></thead>
+            <tbody>
+            {% for row in transcript_rows %}
+            <tr>
+                <td>{{ row[0] }}</td><td>{{ row[1] }}</td><td>{{ row[2] }}</td><td>{{ row[3] }}</td>
+                <td>{{ row[4] if row[3] == "必修" else "-" }}</td>
+                <td class="{{ 'score-fail' if row[5] < 60 else '' }}">{{ "%.1f"|format(row[5]) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="empty">暂无成绩</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

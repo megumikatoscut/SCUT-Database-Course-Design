@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}华南理工大学学籍信息管理系统 - 登录{% endblock %}
+{% block content %}
+<main class="auth-layout compact-auth">
+    <section class="hero-panel">
+        <div class="hero-brand">
+            <p class="eyebrow">SCUT ACADEMIC OPERATIONS SUITE</p>
+            <h1>华南理工大学学籍信息管理系统</h1>
+            <p class="hero-copy">统一支撑教务排课、教师成绩录入、学生选课与补考安排，桌面端和网页端共用同一套业务逻辑。</p>
+        </div>
+        <div class="hero-grid">
+            <div class="metric-card">
+                <span class="metric-label">教务端</span>
+                <strong>课程与排课中心</strong>
+                <p>创建课程、分配教师、批量加入学生并执行冲突检测。</p>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">教师端</span>
+                <strong>CSV 成绩流</strong>
+                <p>下载成员名单，线下打分后上传，自动回写成绩。</p>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">学生端</span>
+                <strong>选课与课表</strong>
+                <p>仅显示可选选修课，并在冲突时即时阻止选课。</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="auth-panel">
+        <div class="card accent-card">
+            <div class="card-header">
+                <p class="eyebrow">数据库连接</p>
+                <h2>统一数据源配置</h2>
+            </div>
+            <form method="post" action="{{ url_for('save_db_config') }}" class="form-grid" data-ajax-form="true">
+                <label><span>Host</span><input type="text" name="host" value="{{ db_config.host }}" placeholder="例如 10.191.153.21"></label>
+                <div class="two-col">
+                    <label><span>端口</span><input type="text" name="port" value="{{ db_config.port }}"></label>
+                    <label><span>数据库名</span><input type="text" name="database" value="{{ db_config.database }}"></label>
+                </div>
+                <div class="two-col">
+                    <label><span>用户名</span><input type="text" name="user" value="{{ db_config.user }}"></label>
+                    <label><span>密码</span><input type="password" name="password" value="{{ db_config.password }}"></label>
+                </div>
+                <div class="button-row">
+                    <button class="btn btn-primary" type="submit">测试并保存</button>
+                    <button class="btn btn-secondary" type="submit" formaction="{{ url_for('bootstrap_db') }}">初始化数据库</button>
+                </div>
+                <p class="status-line {{ 'status-ok' if db_ready else 'status-warn' }}">
+                    {{ "数据库可用" if db_ready else "请先完成连接配置" }}
+                </p>
+            </form>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <p class="eyebrow">登录入口</p>
+                <h2>角色登录</h2>
+            </div>
+            <form method="post" action="{{ url_for('login') }}" class="form-grid" data-ajax-form="true">
+                <label>
+                    <span>身份</span>
+                    <select name="login_role">
+                        <option value="student">学生</option>
+                        <option value="teacher">教师</option>
+                        <option value="admin">教务员</option>
+                    </select>
+                </label>
+                <label><span>账号 / 学号 / 工号</span><input type="text" name="login_id"></label>
+                <label><span>密码</span><input type="password" name="login_password"></label>
+                <button class="btn btn-primary" type="submit">进入系统</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <p class="eyebrow">新用户</p>
+                <h2>创建账号</h2>
+            </div>
+            <form method="post" action="{{ url_for('register') }}" class="form-grid" data-ajax-form="true">
+                <div class="two-col">
+                    <label>
+                        <span>角色</span>
+                        <select name="register_role">
+                            <option value="student">学生</option>
+                            <option value="teacher">教师</option>
+                            <option value="admin">教务员</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>性别</span>
+                        <select name="register_gender">
+                            <option value="男">男</option>
+                            <option value="女">女</option>
+                        </select>
+                    </label>
+                </div>
+                <label>
+                    <span>学院</span>
+                    <input list="register-college-options" data-resolve-list-value="true" name="register_college_id" placeholder="输入或选择学院">
+                </label>
+                <datalist id="register-college-options">
+                    {% for college_id, college_name in colleges %}
+                    <option value="{{ college_id }} - {{ college_name }}" data-submit="{{ college_id }}" data-search="{{ college_id }} {{ college_name }}">{{ college_name }}</option>
+                    {% endfor %}
+                </datalist>
+                <div class="two-col">
+                    <label><span>登录账号</span><input type="text" name="register_username"></label>
+                    <label><span>登录密码</span><input type="password" name="register_password"></label>
+                </div>
+                <div class="two-col">
+                    <label><span>真实姓名</span><input type="text" name="register_name"></label>
+                    <label><span>学号 / 工号</span><input type="text" name="register_specific_id"></label>
+                </div>
+                <button class="btn btn-primary" type="submit">提交注册</button>
+            </form>
+        </div>
+    </section>
+</main>
+{% endblock %}

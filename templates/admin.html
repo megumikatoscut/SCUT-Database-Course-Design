@@ -1,0 +1,277 @@
+﻿{% extends "base.html" %}
+{% block title %}教务工作台{% endblock %}
+{% block topbar_title %}教务运营与课程编排中心{% endblock %}
+{% block content %}
+<section class="stats-grid">
+    <article class="stat-card"><span>课程数</span><strong>{{ courses|length }}</strong><p>课程与排课总览</p></article>
+    <article class="stat-card"><span>今日排课</span><strong>{{ daily_schedule|length }}</strong><p>含调课与补考</p></article>
+    <article class="stat-card"><span>公告</span><strong>{{ announcements|length }}</strong><p>系统通知与教务消息</p></article>
+</section>
+
+<nav class="section-nav">
+    <a href="#courses">课程</a>
+    <a href="#schedule">排课</a>
+    <a href="#users">学籍</a>
+    <a href="#announcements">公告</a>
+</nav>
+
+<section id="courses" class="card section-card">
+    <div class="card-header"><p class="eyebrow">课程运营</p><h2>创建课程与分配教师</h2></div>
+    <form method="post" action="{{ url_for('admin_create_course') }}" class="form-grid" data-ajax-form="true">
+        <div class="three-col">
+            <label><span>课程名称</span><input type="text" name="course_name" placeholder="例如：高等数学"></label>
+            <label><span>星期</span><select name="day_of_week">{% for day in range(1, 6) %}<option value="{{ day }}">{{ day_labels[day] }}</option>{% endfor %}</select></label>
+            <label><span>节次</span><select name="time_slot">{% for slot in time_slot_options[:5] %}<option value="{{ slot }}">{{ slot }}</option>{% endfor %}</select></label>
+        </div>
+        <div class="three-col">
+            <label><span>课程类型</span><select name="course_type"><option value="必修">必修</option><option value="选修">选修</option></select></label>
+            <label><span>学分</span><input type="number" name="credits" min="0" max="8" value="1"></label>
+            <label><span>人数上限</span><input type="number" name="max_capacity" min="1" max="500" value="50"></label>
+        </div>
+        <label><span>主讲教师工号（可空，后续分配）</span><input list="teacher-options" data-resolve-list-value="true" type="text" name="teacher_id" placeholder="支持先建课后分配"></label>
+        <button class="btn btn-primary" type="submit">创建课程</button>
+    </form>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>ID</th><th>课程</th><th>教师</th><th>学院</th><th>星期</th><th>节次</th><th>类型</th><th>人数</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody>
+            {% for row in courses %}
+            <tr>
+                <td>{{ row[0] }}</td><td>{{ row[1] }}</td><td>{{ row[2] }}</td><td>{{ row[3] }}</td>
+                <td>{{ day_labels[row[4]] if row[4] else '-' }}</td><td>{{ row[5] }}</td><td>{{ row[6] }}</td>
+                <td>{{ row[11] }} / {{ row[9] }}</td><td>{{ row[8] }}</td>
+                <td>
+                    <div class="action-stack">
+                        <form method="post" action="{{ url_for('admin_assign_teacher') }}" data-ajax-form="true">
+                            <input type="hidden" name="course_id" value="{{ row[0] }}">
+                            <input list="teacher-options" data-resolve-list-value="true" type="text" name="teacher_id" placeholder="工号">
+                            <button class="btn btn-secondary" type="submit">分配教师</button>
+                        </form>
+                        <a class="btn btn-secondary" href="{{ url_for('admin_dashboard', course_id=row[0]) }}#courses">查看名单</a>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="10" class="empty">暂无课程</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+        <datalist id="teacher-options">
+        {% for tid, tname, cid, cname in teacher_candidates %}
+        <option value="{{ tid }} - {{ tname }} - {{ cname }}" data-submit="{{ tid }}" data-search="{{ tid }} {{ tname }} {{ cname }}">{{ tname }} - {{ cname }}</option>
+        {% endfor %}
+    </datalist>
+
+    {% if request.args.get('course_id') %}
+    <div class="subsection">
+        <h3>课程名单与学生导入</h3>
+        <form method="post" action="{{ url_for('admin_add_student') }}" class="toolbar" data-ajax-form="true">
+            <input type="hidden" name="course_id" value="{{ request.args.get('course_id') }}">
+            <input list="student-options" data-resolve-list-value="true" name="student_id" placeholder="输入学号或从候选中选择">
+            <button class="btn btn-secondary" type="submit">加入单个学生</button>
+        </form>
+        <form method="post" action="{{ url_for('admin_add_bulk_students') }}" class="toolbar" data-ajax-form="true">
+            <input type="hidden" name="course_id" value="{{ request.args.get('course_id') }}">
+            <input list="college-id-options" data-resolve-list-value="true" name="college_id" placeholder="输入学院或从候选中选择">
+            <button class="btn btn-secondary" type="submit">按学院批量导入</button>
+        </form>
+        <datalist id="college-id-options">
+            {% for college_id, college_name in colleges %}
+            <option value="{{ college_id }} - {{ college_name }}" data-submit="{{ college_id }}" data-search="{{ college_id }} {{ college_name }}">{{ college_name }}</option>
+            {% endfor %}
+        </datalist>
+        <datalist id="student-options">
+            {% for sid, sname, cid, cname in student_candidates %}
+            <option value="{{ sid }} - {{ sname }} - {{ cname }}" data-submit="{{ sid }}" data-search="{{ sid }} {{ sname }} {{ cname }}">{{ sname }} - {{ cname }}</option>
+            {% endfor %}
+        </datalist>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>学号</th><th>姓名</th><th>学院</th><th>成绩</th><th>操作</th></tr></thead>
+                <tbody>
+                {% for row in selected_course %}
+                <tr>
+                    <td>{{ row[0] }}</td><td>{{ row[1] }}</td><td>{{ row[2] }}</td><td>{{ row[3] if row|length > 3 else "" }}</td>
+                    <td>
+                        <form method="post" action="{{ url_for('admin_remove_student') }}" data-ajax-form="true">
+                            <input type="hidden" name="course_id" value="{{ request.args.get('course_id') }}">
+                            <input type="hidden" name="student_id" value="{{ row[0] }}">
+                            <button class="btn btn-danger" type="submit">移出</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="empty">暂无学生</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</section>
+
+<section id="schedule" class="card section-card">
+    <div class="card-header"><p class="eyebrow">排课</p><h2>调课与补考排期</h2></div>
+    <form method="get" action="{{ url_for('admin_dashboard') }}" class="toolbar" data-ajax-form="true">
+        <input type="hidden" name="role" value="{{ role }}">
+        <input type="hidden" name="keyword" value="{{ keyword }}">
+        <input type="date" name="date" value="{{ target_date }}" min="{{ next_date }}">
+        <input type="text" name="teacher_kw" value="{{ teacher_kw }}" placeholder="教师模糊搜索" list="teacher-search-options">
+        <input type="text" name="college_kw" value="{{ college_kw }}" placeholder="学院筛选" list="college-search-options">
+        <button class="btn btn-secondary" type="submit">筛选</button>
+    </form>
+    <datalist id="teacher-search-options">
+        {% for tid, tname, cid, cname in teacher_candidates %}
+        <option value="{{ tname }}">{{ tid }} {{ cname }}</option>
+        {% endfor %}
+    </datalist>
+    <datalist id="college-search-options">
+        {% for college_id, college_name in colleges %}
+        <option value="{{ college_name }}">{{ college_name }}</option>
+        {% endfor %}
+    </datalist>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>ID</th><th>课程</th><th>教师</th><th>学院</th><th>节次</th><th>状态</th><th>调度</th></tr></thead>
+            <tbody>
+            {% for row in daily_schedule %}
+            <tr>
+                <td>{{ row[0] }}</td><td>{{ row[1] }}</td><td>{{ row[2] }}</td><td>{{ row[3] }}</td><td>{{ row[4] }}</td><td>{{ row[5] }}</td>
+                <td>
+                    <form method="post" action="{{ url_for('admin_reschedule') }}" class="compact-form" data-ajax-form="true">
+                        <input type="hidden" name="course_id" value="{{ row[0] }}">
+                        <input type="hidden" name="original_date" value="{{ target_date }}">
+                        <input type="date" name="new_date" data-disallow-weekend="true" min="{{ next_date }}" required>
+                        <select name="new_time_slot">{% for slot in time_slot_options[:5] %}<option value="{{ slot }}">{{ slot }}</option>{% endfor %}</select>
+                        <button class="btn btn-warning" type="submit">调课</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="empty">暂无排课记录</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="subsection">
+        <h3>待分配补考</h3>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>课程 ID</th><th>课程</th><th>教师</th><th>挂科人数</th><th>操作</th></tr></thead>
+                <tbody>
+                {% for row in pending_makeups %}
+                <tr class="row-warning">
+                    <td>{{ row[0] }}</td><td>{{ row[1] }}</td><td>{{ row[2] }}</td><td>{{ row[3] }}</td>
+                    <td><button class="btn btn-warning" type="button" data-fill-course="{{ row[0] }}">分配补考</button></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="empty">暂无待安排补考</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <form method="post" action="{{ url_for('admin_schedule_makeup') }}" class="form-grid" data-ajax-form="true">
+            <div class="three-col">
+                <label><span>课程 ID</span><input id="makeup-course-id" type="number" name="course_id" min="1"></label>
+                <label><span>补考日期</span><input type="date" name="exam_date" data-disallow-weekend="true" min="{{ next_date }}" required></label>
+                <label><span>节次</span><select name="time_slot">{% for slot in time_slot_options %}<option value="{{ slot }}">{{ slot }}</option>{% endfor %}</select></label>
+            </div>
+            <button class="btn btn-warning" type="submit">确定补考日期</button>
+        </form>
+    </div>
+
+    <div class="subsection">
+        <h3>待确认最终成绩</h3>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>课程 ID</th><th>课程</th><th>教师</th><th>人数</th><th>操作</th></tr></thead>
+                <tbody>
+                {% for row in pending_finals %}
+                <tr class="row-success">
+                    <td>{{ row[0] }}</td><td>{{ row[1] }}</td><td>{{ row[2] }}</td><td>{{ row[3] }}</td>
+                    <td>
+                        <form method="post" action="{{ url_for('admin_confirm_completion') }}" data-ajax-form="true">
+                            <input type="hidden" name="course_id" value="{{ row[0] }}">
+                            <button class="btn btn-primary" type="submit">确认结课</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="empty">暂无待确认课程</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section id="users" class="card section-card">
+    <div class="card-header"><p class="eyebrow">学籍</p><h2>学生与教师管理</h2></div>
+    <form method="get" action="{{ url_for('admin_dashboard') }}" class="toolbar" data-ajax-form="true">
+        <select name="role"><option value="student" {% if role == 'student' %}selected{% endif %}>学生</option><option value="teacher" {% if role == 'teacher' %}selected{% endif %}>教师</option></select>
+        <input type="text" name="keyword" value="{{ keyword }}" placeholder="姓名 / 学号 / 工号模糊搜索" list="user-search-options">
+        <button class="btn btn-secondary" type="submit">查询</button>
+    </form>
+    <datalist id="user-search-options">
+        {% for row in users %}
+        <option value="{{ row[1] }}">{{ row[0] }} {{ row[4] }}</option>
+        {% endfor %}
+    </datalist>
+    <form method="post" action="{{ url_for('admin_save_users') }}" data-ajax-form="true">
+        <input type="hidden" name="role" value="{{ role }}">
+        <input type="hidden" name="keyword" value="{{ keyword }}">
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>ID</th><th>姓名</th><th>性别</th><th>学院</th><th>登录账号</th><th>操作</th></tr></thead>
+                <tbody>
+                {% for row in users %}
+                <tr>
+                    <td>{{ row[0] }}</td><td><input type="text" name="name_{{ row[0] }}" value="{{ row[1] }}"></td><td>{{ row[2] }}</td>
+                    <td>
+                        <input list="college-id-options" data-resolve-list-value="true" name="college_{{ row[0] }}" value="{{ row[3] }}" placeholder="输入学院">
+                    </td>
+                    <td>{{ row[4] }}</td>
+                    <td><button class="btn btn-danger" type="submit" formaction="{{ url_for('admin_delete_user') }}" name="specific_id" value="{{ row[0] }}">删除</button></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="empty">暂无匹配记录</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <button class="btn btn-primary" type="submit">保存修改</button>
+    </form>
+</section>
+
+<section id="announcements" class="card section-card">
+    <div class="card-header"><p class="eyebrow">公告</p><h2>系统通知</h2></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>ID</th><th>时间</th><th>来源</th><th>内容</th><th>操作</th></tr></thead>
+            <tbody>
+            {% for row in announcements %}
+            <tr>
+                <td>{{ row[0] }}</td><td>{{ row[4] }}</td><td>{{ row[3] }}</td><td><strong>{{ row[1] }}</strong><p class="cell-copy">{{ row[2] }}</p></td>
+                <td>
+                    <div class="action-stack">
+                        <form method="post" action="{{ url_for('admin_hide_announcement') }}" data-ajax-form="true"><input type="hidden" name="announcement_id" value="{{ row[0] }}"><button class="btn btn-warning" type="submit">隐藏</button></form>
+                        <form method="post" action="{{ url_for('admin_delete_announcement') }}" data-ajax-form="true"><input type="hidden" name="announcement_id" value="{{ row[0] }}"><button class="btn btn-danger" type="submit">永久删除</button></form>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="empty">暂无公告</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <form method="post" action="{{ url_for('admin_publish_announcement') }}" class="form-grid" data-ajax-form="true">
+        <label><span>标题</span><input type="text" name="title"></label>
+        <label><span>正文</span><textarea name="content" rows="5"></textarea></label>
+        <button class="btn btn-primary" type="submit">发布公告</button>
+    </form>
+</section>
+{% endblock %}
